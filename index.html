@@ -39,6 +39,7 @@ import { getDatabase, ref, push, onChildAdded } from "https://www.gstatic.com/fi
 const firebaseConfig = {
   apiKey: "AIzaSyAqM3-bQ0mqPh7jfFI8x6jZo-yHv9RYq50",
   authDomain: "flappy-bird-68be7.firebaseapp.com",
+  databaseURL: "https://flappy-bird-68be7-default-rtdb.asia-southeast1.firebasedatabase.app",
   projectId: "flappy-bird-68be7",
   storageBucket: "flappy-bird-68be7.firebasestorage.app",
   messagingSenderId: "629538334249",
@@ -161,4 +162,5 @@ onChildAdded(ref(database,"messages"), snapshot=>{ const msg=document.createElem
 </script>
 
 </body>
+
 </html>
