@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Flappy Chat Classic</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #70c5ce; font-family: monospace; }
+    canvas { display: block; background: #70c5ce; }
+    #score { position: fixed; top: 20px; left: 20px; font-size: 24px; color: white; text-shadow: 2px 2px 4px #000; }
+    #chat {
+      position: fixed; right: 20px; bottom: 20px; width: 300px; height: 400px;
+      background: rgba(255,255,255,0.9); border-radius: 10px; display: none;
+      flex-direction: column; box-shadow: 2px 2px 10px rgba(0,0,0,0.5);
+    }
+    #messages { flex:1; overflow-y:auto; padding:10px; font-size:14px; }
+    #input { border:none; padding:10px; border-top:2px solid black; font-size:14px; }
+    #gameOver {
+      position: fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+      font-size:48px; color:red; text-shadow:2px 2px 4px #000;
+      display:none; pointer-events:none;
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+<div id="score">Score: 0</div>
+<div id="gameOver">Game Over<br>Tap to Restart</div>
+
+<div id="chat">
+  <div id="messages"></div>
+  <input id="input" placeholder="Type message..." />
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getDatabase, ref, push, onChildAdded } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+// Firebase config
+const firebaseConfig = {
+  apiKey: "AIzaSyAqM3-bQ0mqPh7jfFI8x6jZo-yHv9RYq50",
+  authDomain: "flappy-bird-68be7.firebaseapp.com",
+  projectId: "flappy-bird-68be7",
+  storageBucket: "flappy-bird-68be7.firebasestorage.app",
+  messagingSenderId: "629538334249",
+  appId: "1:629538334249:web:bad61e61511b521fcd9e38"
+};
+const app = initializeApp(firebaseConfig);
+const database = getDatabase(app);
+
+// Canvas setup
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+// Game variables
+let bird = { x:100, y:canvas.height/2, width:34, height:24, velocity:0 };
+const gravity=0.5, jumpPower=-10;
+let pipes=[], pipeWidth=52, pipeGap=150;
+let scrollX=0, score=0, isGameOver=false;
+
+const scoreDiv=document.getElementById("score");
+const gameOverDiv=document.getElementById("gameOver");
+const chatDiv=document.getElementById("chat");
+let secretTaps=0;
+
+// Sounds
+const flapSound=new Audio('https://actions.google.com/sounds/v1/cartoon/wood_plank_flicks.ogg');
+const hitSound=new Audio('https://actions.google.com/sounds/v1/cartoon/cartoon_boing.ogg');
+const pointSound=new Audio('https://actions.google.com/sounds/v1/cartoon/clang_and_wobble.ogg');
+
+// Images
+const birdImg=new Image(); birdImg.src='./assets/bird.png';
+const pipeImg=new Image(); pipeImg.src='./assets/pipe.png';
+let birdReady=false, pipeReady=false;
+birdImg.onload=()=>{ birdReady=true; startGameIfReady(); };
+pipeImg.onload=()=>{ pipeReady=true; startGameIfReady(); };
+
+let gameStarted=false;
+function startGameIfReady(){ if(birdReady && pipeReady && !gameStarted){ gameStarted=true; draw(); } }
+
+// Bird animation
+const birdFrames=3;
+let birdFrameIndex=0, frameCounter=0;
+
+// Controls
+function flap(){ 
+  if(!isGameOver){ bird.velocity=jumpPower; flapSound.play(); } 
+  else restartGame(); 
+}
+document.addEventListener("pointerdown", e=>{
+  flap();
+  if(e.clientX<100 && e.clientY<100){ secretTaps++; if(secretTaps>=3){ chatDiv.style.display=(chatDiv.style.display==='flex'?'none':'flex'); secretTaps=0; } }
+  if(e.clientX>canvas.width-100 && e.clientY<100){ chatDiv.style.display='none'; }
+});
+document.addEventListener("keydown", e=>{
+  if(e.key.toLowerCase()==="h") chatDiv.style.display=(chatDiv.style.display==='flex'?'none':'flex');
+  if(e.key===" " || e.key==="ArrowUp") flap();
+});
+
+// Pipes
+function spawnPipe(){ pipes.push({ x:canvas.width, gapY:Math.random()*(canvas.height-pipeGap-200)+100, passed:false }); }
+setInterval(spawnPipe,2000);
+
+// Draw loop
+function draw(){
+  ctx.fillStyle='#70c5ce'; ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // Ground
+  ctx.fillStyle='#DEB887'; scrollX-=2; if(scrollX<=-canvas.width) scrollX=0;
+  ctx.fillRect(scrollX,canvas.height-50,canvas.width*2,50);
+
+  if(!isGameOver){ bird.velocity+=gravity; bird.y+=bird.velocity;
+    if(bird.y<0) bird.y=0; if(bird.y>canvas.height-50-bird.height) bird.y=canvas.height-50-bird.height; }
+
+  // Animate bird
+  frameCounter++;
+  if(!isGameOver && frameCounter%5===0) birdFrameIndex=(birdFrameIndex+1)%birdFrames;
+  if(isGameOver) birdFrameIndex=1;
+
+  if(birdReady) ctx.drawImage(birdImg, birdFrameIndex*bird.width, 0, bird.width, bird.height, bird.x, bird.y, bird.width, bird.height);
+
+  // Pipes
+  if(pipeReady){
+    pipes.forEach((pipe,i)=>{
+      if(!isGameOver) pipe.x -= 3;
+      ctx.drawImage(pipeImg, pipe.x, pipe.gapY+pipeGap, pipeWidth, canvas.height-pipe.gapY-pipeGap-50);
+      ctx.drawImage(pipeImg, pipe.x, 0, pipeWidth, pipe.gapY);
+
+      if(!pipe.passed && pipe.x+pipeWidth<bird.x && !isGameOver){ pipe.passed=true; score++; scoreDiv.textContent="Score: "+score; pointSound.play(); }
+
+      if((bird.x+bird.width>pipe.x && bird.x<pipe.x+pipeWidth) && (bird.y<pipe.gapY || bird.y+bird.height>pipe.gapY+pipeGap)){
+        if(!isGameOver){ hitSound.play(); endGame(); }
+      }
+
+      if(pipe.x+pipeWidth<0) pipes.splice(i,1);
+    });
+  }
+
+  requestAnimationFrame(draw);
+}
+
+// Game over & restart
+function endGame(){ isGameOver=true; gameOverDiv.style.display="block"; }
+function restartGame(){
+  bird.y = canvas.height/2;
+  bird.velocity = 0;
+  score = 0;
+  scoreDiv.textContent = "Score: " + score;
+  pipes = [];
+  isGameOver = false;
+  birdFrameIndex = 0;
+  frameCounter = 0;
+  gameOverDiv.style.display = "none";
+}
+
+// Chat
+const input=document.getElementById("input"), messagesDiv=document.getElementById("messages");
+input.addEventListener("keypress", e=>{ if(e.key==="Enter" && input.value.trim()){ push(ref(database,"messages"), {text:e.target.value,time:Date.now()}); input.value=""; } });
+onChildAdded(ref(database,"messages"), snapshot=>{ const msg=document.createElement("div"); msg.textContent=snapshot.val().text; messagesDiv.appendChild(msg); messagesDiv.scrollTop=messagesDiv.scrollHeight; });
+</script>
+
+</body>
+</html>
